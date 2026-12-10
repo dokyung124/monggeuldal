@@ -81,15 +81,21 @@ export function computeStats(periods, today = todayKey()) {
   };
 }
 
-// 날짜별 표시 상태 만들기: 'p' 기록된 날, 'f' 예정일
-export function dayMarks(periods, preds) {
+// 날짜별 표시 상태 만들기
+//  kind: 'past' 지나간 그날(진하게) · 'soon' 앞으로 남은 예상 끝나는 날까지(흐리게) · 'pred' 다음 예정일(점선)
+//  gid: 같은 막대로 이어지는 묶음 이름
+export function dayMarks(periods, preds, today = todayKey()) {
   const marks = new Map();
-  for (const p of periods) {
-    for (let k = p.start_date; k <= p.end_date; k = addDays(k, 1)) marks.set(k, 'p');
-  }
-  for (const r of preds) {
-    for (let k = r.start; k <= r.end; k = addDays(k, 1)) if (!marks.has(k)) marks.set(k, 'f');
-  }
+  periods.forEach((p, i) => {
+    for (let k = p.start_date; k <= p.end_date; k = addDays(k, 1)) {
+      marks.set(k, { kind: k <= today ? 'past' : 'soon', gid: `p${i}` });
+    }
+  });
+  preds.forEach((r, i) => {
+    for (let k = r.start; k <= r.end; k = addDays(k, 1)) {
+      if (!marks.has(k)) marks.set(k, { kind: 'pred', gid: `f${i}` });
+    }
+  });
   return marks;
 }
 

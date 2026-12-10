@@ -73,26 +73,35 @@ function go(view) {
 }
 
 // ---------- 캘린더 ----------
+// 그날은 이어진 막대로: 지나간 날은 진하게, 남은 예상 날짜는 흐리게, 다음 예정은 점선
 function calendar(mo, { marks, pick = null, selected = null, range = null, maxKey = null }) {
   const t = L.todayKey();
   const first = new Date(Date.UTC(mo.y, mo.m, 1)).getUTCDay();
   const days = new Date(Date.UTC(mo.y, mo.m + 1, 0)).getUTCDate();
+  const inRange = (k) => range && k >= range[0] && k <= range[1];
+  const info = (k) => (inRange(k) ? { kind: k <= t ? 'past' : 'soon', gid: 'sel' } : marks.get(k));
+  const names = { past: '그날', soon: '남은 예상', pred: '다음 예정' };
   let cells = '';
-  for (let i = 0; i < first; i++) cells += '<div class="d e"></div>';
+  for (let i = 0; i < first; i++) cells += '<div class="c e"></div>';
   for (let n = 1; n <= days; n++) {
     const k = L.keyOf(mo.y, mo.m, n);
-    let c = 'd';
-    const mk = marks.get(k);
-    if (selected === k) c += ' s';
-    else if (range && k > range[0] && k <= range[1]) c += ' r';
-    else if (mk === 'p') c += ' p';
-    else if (mk === 'f') c += ' f';
-    if (k === t && selected !== k) c += ' t';
+    const wd = (first + n - 1) % 7;
+    const mk = info(k);
+    let cc = 'c';
+    if (mk) {
+      const startsHere = wd === 0 || n === 1 || info(L.addDays(k, -1))?.gid !== mk.gid;
+      const endsHere = wd === 6 || n === days || info(L.addDays(k, 1))?.gid !== mk.gid;
+      cc += ` bar ${mk.kind}${startsHere ? ' l' : ''}${endsHere ? ' r' : ''}`;
+    }
+    let dc = 'd';
+    if (selected === k) dc += ' s';
+    else if (k === t) dc += ' t';
+    const label = `${L.fmt(k)}${mk ? ` · ${names[mk.kind]}` : ''}${k === t ? ' · 오늘' : ''}`;
     if (pick) {
       const dis = maxKey && k > maxKey ? ' disabled' : '';
-      cells += `<button class="${c}" data-act="${pick}" data-k="${k}" aria-label="${L.fmt(k)}"${dis}>${n}</button>`;
+      cells += `<div class="${cc}"><button class="${dc}" data-act="${pick}" data-k="${k}" aria-label="${label}"${dis}>${n}</button></div>`;
     } else {
-      cells += `<div class="${c}">${n}</div>`;
+      cells += `<div class="${cc}"><span class="${dc}" aria-label="${label}">${n}</span></div>`;
     }
   }
   return `
@@ -106,7 +115,7 @@ function calendar(mo, { marks, pick = null, selected = null, range = null, maxKe
       <div class="grid">${cells}</div>
     </div>`;
 }
-const legend = `<div class="legend"><span><i class="lp"></i>그날</span><span><i class="lf"></i>예정</span><span><i class="lt"></i>오늘</span></div>`;
+const legend = `<div class="legend"><span><i class="lp"></i>그날</span><span><i class="ls"></i>남은 예상</span><span><i class="lf"></i>다음 예정</span><span><i class="lt"></i>오늘</span></div>`;
 
 function ddayInner(st, { showAvg }) {
   if (!st.last) {
@@ -178,7 +187,7 @@ function openRec(mode) {
 function viewRecord() {
   const r = S.rec;
   const t = L.todayKey();
-  const marks = L.dayMarks(S.periods, []);
+  let marks = L.dayMarks(S.periods, []);
   let rows = '';
   let range = null;
   let canSave = true;
@@ -199,6 +208,7 @@ function viewRecord() {
       : '끝나는 날은 <b>5일째</b>로 자동으로 정해져요.<br>짝꿍을 연결하면 알림도 보낼 수 있어요.';
   } else {
     const plan = L.planEnd(S.periods, r.date);
+    if (!plan.error) marks = L.dayMarks(S.periods.filter((p) => p.id !== plan.id), []);
     if (plan.error) {
       canSave = false;
       rows = `<div class="row"><span class="label">끝난 날</span><span class="val">${L.fmt(r.date)}</span></div><div class="row"><span class="err">${plan.error}</span></div>`;
