@@ -211,20 +211,9 @@ function viewHome() {
   const marks = L.dayMarks(others, st.preds);
   const plan = L.planEdit(S.periods, e.id, e.start, e.end);
   const changed = e.start !== e.orig.start_date || e.end !== e.orig.end_date;
-  const days = L.diffDays(e.start, e.end) + 1;
   return `${head}
-    <div class="seg" role="group" aria-label="고칠 날짜">
-      <button data-act="edit-field" data-f="start" aria-pressed="${e.field === 'start'}">시작일</button>
-      <button data-act="edit-field" data-f="end" aria-pressed="${e.field === 'end'}">끝난 날</button>
-    </div>
-    ${calendar(e.month, { marks, pick: 'home-pick', selected: e.field === 'start' ? e.start : e.end, range: plan.error ? null : [e.start, e.end] })}
-    <div class="row-card">
-      <div class="row"><span class="label">시작일</span><span class="val">${L.fmt(e.start)}</span></div>
-      <div class="row"><span class="label">끝난 날</span><span class="val">${L.fmt(e.end)}</span></div>
-      ${plan.error
-        ? `<div class="row"><span class="err">${plan.error}</span></div>`
-        : `<div class="row"><span class="label">기간 ${days}일</span><button class="text-btn danger" data-act="edit-delete">기록 지우기</button></div>`}
-    </div>
+    ${calendar(e.month, { marks, pick: 'home-pick', range: plan.error ? null : [e.start, e.end] })}
+    <div style="text-align:center"><button class="text-btn danger" data-act="edit-delete">이 기록 지우기</button></div>
     <div class="grow"></div>
     <div class="bottom-row">
       <button class="btn" data-act="edit-save" ${!plan.error && changed && !S.busy ? '' : 'disabled'}>${S.busy ? '저장하는 중…' : changed ? '고친 대로 저장할게요' : '날짜를 눌러 고쳐요'}</button>
@@ -589,8 +578,13 @@ const actions = {
       render();
       return toast(`${L.fmt(other.start_date, false)} 기록을 열었어요`);
     }
-    if (S.edit.field === 'start') S.edit.start = k;
-    else S.edit.end = k;
+    // 시작일보다 앞을 누르면 시작일, 그 밖에는 끝난 날이 바뀌어요
+    const e = S.edit;
+    const next = k < e.start ? { start: k, end: e.end } : { start: e.start, end: k };
+    const plan = L.planEdit(S.periods, e.id, next.start, next.end);
+    if (plan.error) return toast(plan.error);
+    e.start = next.start;
+    e.end = next.end;
     render();
   },
   'new-rec': () => openRec('start', L.todayKey()),
