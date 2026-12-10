@@ -71,7 +71,15 @@ const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in win
 function go(view) {
   S.view = view;
   render();
-  window.scrollTo(0, 0);
+  if (view === 'home') scrollToMonth(thisMonth(), false);
+  else window.scrollTo(0, 0);
+}
+function scrollToMonth(mo, smooth = true) {
+  const el = document.getElementById(`m-${mo.y}-${mo.m}`);
+  const head = document.querySelector('.home-head');
+  if (!el) return window.scrollTo(0, 0);
+  const y = el.getBoundingClientRect().top + window.scrollY - (head ? head.offsetHeight : 0) + 1;
+  window.scrollTo({ top: Math.max(0, y), behavior: smooth ? 'smooth' : 'auto' });
 }
 
 // ---------- 캘린더 ----------
@@ -170,29 +178,89 @@ function statusText(st) {
 }
 const recordAt = (k) => S.periods.find((p) => k >= p.start_date && k <= p.end_date) || null;
 
+// 홈 캘린더: 달이 아래로 이어지고, 주마다 가는 줄, 숫자 위 · 막대 아래
+function monthList(marks, sel) {
+  const t = L.todayKey();
+  const now = thisMonth();
+  const firstRec = S.periods[0]?.start_date;
+  let from = shiftMonth(now, -3);
+  if (firstRec) {
+    const f = { y: L.fromKey(firstRec).getUTCFullYear(), m: L.fromKey(firstRec).getUTCMonth() };
+    if (f.y * 12 + f.m < from.y * 12 + from.m) from = f;
+    const oldest = shiftMonth(now, -24);
+    if (from.y * 12 + from.m < oldest.y * 12 + oldest.m) from = oldest;
+  }
+  const to = shiftMonth(now, 6);
+  const names = { past: '그날', soon: '남은 예상', pred: '다음 예정' };
+  const labels = { past: '그날', soon: '그날', pred: '예정' };
+  let html = '';
+  for (let mo = from; mo.y * 12 + mo.m <= to.y * 12 + to.m; mo = shiftMonth(mo, 1)) {
+    const first = new Date(Date.UTC(mo.y, mo.m, 1)).getUTCDay();
+    const days = new Date(Date.UTC(mo.y, mo.m + 1, 0)).getUTCDate();
+    const title = mo.y === now.y ? `${mo.m + 1}월` : `${mo.y}년 ${mo.m + 1}월`;
+    let weeks = '';
+    let cells = '';
+    for (let i = 0; i < first; i++) cells += '<div class="mc e"></div>';
+    for (let n = 1; n <= days; n++) {
+      const k = L.keyOf(mo.y, mo.m, n);
+      const wd = (first + n - 1) % 7;
+      const mk = marks.get(k);
+      let cc = 'mc';
+      let lbl = '';
+      if (mk) {
+        const prev = marks.get(L.addDays(k, -1));
+        const realStart = prev?.gid !== mk.gid;
+        const startsHere = wd === 0 || n === 1 || realStart;
+        const endsHere = wd === 6 || n === days || marks.get(L.addDays(k, 1))?.gid !== mk.gid;
+        cc += ` bar ${mk.kind}${startsHere ? ' l' : ''}${endsHere ? ' r' : ''}`;
+        if (realStart) lbl = `<span class="lbl">${labels[mk.kind]}</span>`;
+      }
+      if (wd === 0) cc += ' sun';
+      let dc = 'num';
+      if (sel === k) dc += ' s';
+      else if (k === t) dc += ' t';
+      const label = `${L.fmt(k)}${mk ? ` · ${names[mk.kind]}` : ''}${k === t ? ' · 오늘' : ''}`;
+      cells += `<button class="${cc}" data-act="home-pick" data-k="${k}" aria-label="${label}" aria-pressed="${sel === k}"><span class="${dc}">${n}</span>${lbl}</button>`;
+      if (wd === 6 || n === days) {
+        weeks += `<div class="week">${cells}</div>`;
+        cells = '';
+      }
+    }
+    html += `<section class="month" id="m-${mo.y}-${mo.m}"><h2 class="m-title">${title}</h2>${weeks}</section>`;
+  }
+  return html;
+}
+
 function viewHome() {
   const st = L.computeStats(S.periods);
   const marks = L.dayMarks(S.periods, st.preds);
   const sel = S.homeSel;
   const selRec = sel ? recordAt(sel) : null;
-  let hint = '날짜를 누르면 기록하거나 고칠 수 있어요';
-  if (sel && selRec) hint = `${L.fmt(selRec.start_date, false)}–${L.fmt(selRec.end_date, false)} 기록 · 편집하기로 고칠 수 있어요`;
-  else if (sel) hint = `${L.fmt(sel)} · + 를 누르면 시작일로 기록돼요`;
   const plus = sel && !selRec
-    ? `<button class="fab" data-act="quick-add" data-k="${sel}" aria-label="${L.fmt(sel)} 시작일로 기록하기" ${S.busy ? 'disabled' : ''}>${ic('<path d="M12 5v14M5 12h14"/>', 26, 2.6)}</button>`
+    ? `<button class="fab plus" data-act="quick-add" data-k="${sel}" aria-label="${L.fmt(sel)} 시작일로 기록하기" ${S.busy ? 'disabled' : ''}>${ic('<path d="M12 5v14M5 12h14"/>', 28, 2.6)}</button>`
+    : '';
+  const tip = sel
+    ? `<div class="fab-tip">${selRec ? `${L.fmt(selRec.start_date, false)}–${L.fmt(selRec.end_date, false)} 기록 · 연필로 고쳐요` : `${L.fmt(sel)} · + 로 시작일 기록`}</div>`
     : '';
   return `
-    <div class="top">
-      <div class="brand">${moon(40)}<h1>${statusText(st)}</h1></div>
-      <button class="icon-btn heart" data-act="go" data-v="connect" aria-label="짝꿍 연결">${I.heart}</button>
+    <div class="home-head">
+      <div class="top">
+        <div class="brand">${moon(38)}<h1 class="status">${statusText(st)}</h1></div>
+        <div class="head-btns">
+          <button class="today-pill" data-act="to-today">${ic('<path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/>', 16, 2.4)}오늘</button>
+          <button class="icon-btn flat" data-act="go" data-v="stats" aria-label="주기 그래프">${I.chart}</button>
+          <button class="icon-btn flat heart" data-act="go" data-v="connect" aria-label="짝꿍 연결">${I.heart}</button>
+        </div>
+      </div>
+      <div class="wk2"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
     </div>
-    ${calendar(S.month, { marks, pick: 'home-pick', selected: sel })}
-    <p class="hint">${hint}</p>
-    <button class="link-row" data-act="go" data-v="stats">${I.chart}<b>주기 그래프</b><span class="muted">지난 기록${st.recent.length ? ` · 평균 ${st.cyc}일` : ''}</span>${I.right}</button>
-    <div class="grow"></div>
-    <div class="bottom-row">
-      <button class="btn" data-act="edit-open">편집하기</button>
-      ${plus}
+    <div class="months">${monthList(marks, sel)}</div>
+    <div class="fabs">
+      ${tip}
+      <div class="fab-row">
+        ${plus}
+        <button class="fab" data-act="edit-open" aria-label="편집하기">${ic('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>', 26, 2.2)}</button>
+      </div>
     </div>`;
 }
 
@@ -427,6 +495,7 @@ function viewPartner() {
 // ---------- 그리기 ----------
 function render() {
   document.body.classList.toggle('partner', S.view === 'partner');
+  document.body.classList.toggle('home', S.view === 'home');
   const views = { auth: viewAuth, role: viewRole, home: viewHome, record: viewRecord, edit: viewEdit, connect: viewConnect, stats: viewStats, partner: viewPartner };
   $app.innerHTML = views[S.view] ? views[S.view]() : '<p class="loading">몽글몽글 불러오는 중…</p>';
 }
@@ -579,6 +648,7 @@ const actions = {
     S.homeSel = S.homeSel === k ? null : k;
     render();
   },
+  'to-today': () => scrollToMonth(thisMonth()),
   'edit-open': () => {
     const sel = S.homeSel;
     const rec = sel ? recordAt(sel) : null;
@@ -784,6 +854,11 @@ document.addEventListener('visibilitychange', async () => {
   if (!['home', 'partner', 'stats'].includes(S.view)) return;
   try { await reload(); render(); } catch { /* 조용히 무시 */ }
 });
+
+// ---------- 확대·축소 막기 ----------
+['gesturestart', 'gesturechange', 'gestureend'].forEach((ev) =>
+  document.addEventListener(ev, (e) => e.preventDefault(), { passive: false }));
+document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 // ---------- 시작 ----------
 async function init() {
