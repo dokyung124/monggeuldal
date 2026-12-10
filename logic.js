@@ -1,6 +1,6 @@
 // 몽글달 계산 로직 (날짜·주기·예정일) — 화면 코드와 분리된 순수 함수들
 
-export const END_OFFSET = 4; // 끝나는 날 = 시작일 포함 5일째
+export const END_OFFSET = 5; // 끝나는 날 = 시작일 포함 6일째
 export const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY = 86400000;
 
@@ -44,7 +44,7 @@ export function computeStats(periods, today = todayKey()) {
   const recent = cycles.slice(-6);
   const avgCycle = recent.length ? recent.reduce((s, c) => s + c.len, 0) / recent.length : 28;
   const durs = sorted.slice(-6).map((p) => diffDays(p.start_date, p.end_date) + 1);
-  const avgDur = durs.length ? durs.reduce((s, v) => s + v, 0) / durs.length : 5;
+  const avgDur = durs.length ? durs.reduce((s, v) => s + v, 0) / durs.length : 6;
   const cyc = Math.round(avgCycle);
   const dur = Math.max(1, Math.round(avgDur));
   const last = sorted[sorted.length - 1] || null;

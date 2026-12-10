@@ -204,8 +204,8 @@ function viewRecord() {
         <div class="row"><span class="label">끝나는 날</span><span style="display:flex;align-items:center;gap:8px"><span class="val">${L.fmt(plan.end)}</span><span class="chip">자동</span></span></div>`;
     }
     note = S.partners.length
-      ? '기록하면 짝꿍에게 <b>바로 알림</b>이 가요.<br>끝나는 날은 <b>5일째</b>로 자동으로 정해져요.'
-      : '끝나는 날은 <b>5일째</b>로 자동으로 정해져요.<br>짝꿍을 연결하면 알림도 보낼 수 있어요.';
+      ? '기록하면 짝꿍에게 <b>바로 알림</b>이 가요.<br>끝나는 날은 <b>6일째</b>로 자동으로 정해져요.'
+      : '끝나는 날은 <b>6일째</b>로 자동으로 정해져요.<br>짝꿍을 연결하면 알림도 보낼 수 있어요.';
   } else {
     const plan = L.planEnd(S.periods, r.date);
     if (!plan.error) marks = L.dayMarks(S.periods.filter((p) => p.id !== plan.id), []);
