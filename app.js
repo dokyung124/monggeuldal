@@ -21,6 +21,7 @@ const S = {
   invite: null,    // 만든 초대 코드
   pushOn: false,
   busy: false,
+  homeSel: null,   // 홈 캘린더에서 고른 날 (+ 버튼 표시)
 };
 
 // ---------- 그림 ----------
@@ -74,7 +75,7 @@ function go(view) {
 
 // ---------- 캘린더 ----------
 // 그날은 이어진 막대로: 지나간 날은 진하게, 남은 예상 날짜는 흐리게, 다음 예정은 점선
-function calendar(mo, { marks, pick = null, selected = null, range = null, maxKey = null }) {
+function calendar(mo, { marks, pick = null, selected = null, range = null, maxKey = null, plusAt = null }) {
   const t = L.todayKey();
   const first = new Date(Date.UTC(mo.y, mo.m, 1)).getUTCDay();
   const days = new Date(Date.UTC(mo.y, mo.m + 1, 0)).getUTCDate();
@@ -97,7 +98,9 @@ function calendar(mo, { marks, pick = null, selected = null, range = null, maxKe
     if (selected === k) dc += ' s';
     else if (k === t) dc += ' t';
     const label = `${L.fmt(k)}${mk ? ` · ${names[mk.kind]}` : ''}${k === t ? ' · 오늘' : ''}`;
-    if (pick) {
+    if (plusAt === k) {
+      cells += `<div class="${cc}"><button class="d plus" data-act="quick-add" data-k="${k}" aria-label="${L.fmt(k)} 시작일로 기록하기">${I.plus}</button></div>`;
+    } else if (pick) {
       const dis = maxKey && k > maxKey ? ' disabled' : '';
       cells += `<div class="${cc}"><button class="${dc}" data-act="${pick}" data-k="${k}" aria-label="${label}"${dis}>${n}</button></div>`;
     } else {
@@ -115,7 +118,6 @@ function calendar(mo, { marks, pick = null, selected = null, range = null, maxKe
       <div class="grid">${cells}</div>
     </div>`;
 }
-const legend = `<div class="legend"><span><i class="lp"></i>그날</span><span><i class="ls"></i>남은 예상</span><span><i class="lf"></i>다음 예정</span><span><i class="lt"></i>오늘</span></div>`;
 
 function ddayInner(st, { showAvg }) {
   if (!st.last) {
@@ -159,6 +161,14 @@ function viewRole() {
 }
 
 // ---------- 화면: 홈 (기록하는 사람) ----------
+// 맨 위 글자: 그날 중이면 'N일째', 아니면 다음 예정일까지 'N일 전'
+function statusText(st) {
+  if (!st.last) return '첫 기록을 남겨요';
+  if (st.ongoing) return `${st.ongoing.day}일째`;
+  if (st.dday > 0) return `${st.dday}일 전`;
+  if (st.dday === 0) return '오늘 예정';
+  return `${-st.dday}일 지남`;
+}
 function viewHome() {
   const st = L.computeStats(S.periods);
   const marks = L.dayMarks(S.periods, st.preds);
@@ -167,12 +177,11 @@ function viewHome() {
     : `<button class="btn" data-act="open-rec" data-mode="start">${I.plus}그날 시작했어요</button>`;
   return `
     <div class="top">
-      <div class="brand">${moon(40)}<h1>몽글달</h1></div>
+      <div class="brand">${moon(40)}<h1>${statusText(st)}</h1></div>
       <button class="icon-btn heart" data-act="go" data-v="connect" aria-label="짝꿍 연결">${I.heart}</button>
     </div>
-    ${calendar(S.month, { marks })}
-    ${legend}
-    <div class="dday">${ddayInner(st, { showAvg: true })}${moon(76, { sleepy: true, star: '#fff', cheek: '#FF9DB5' })}</div>
+    ${calendar(S.month, { marks, pick: 'home-pick', plusAt: S.homeSel })}
+    <p class="hint">${S.homeSel ? `${L.fmt(S.homeSel)} · + 를 누르면 시작일로 기록돼요` : '날짜를 누르면 바로 시작일을 기록할 수 있어요'}</p>
     <button class="link-row" data-act="go" data-v="stats">${I.chart}<b>주기 그래프</b><span class="muted">지난 기록${st.recent.length ? ` · 평균 ${st.cyc}일` : ''}</span>${I.right}</button>
     <div class="grow"></div>
     ${btn}`;
@@ -367,7 +376,6 @@ function viewPartner() {
       <span class="chip" style="display:flex;align-items:center;gap:6px;background:#fff;color:#6E4B58;min-height:32px;padding:0 12px;border-radius:16px">${I.eye}보기 전용</span>
     </div>
     ${calendar(S.month, { marks })}
-    ${legend}
     <div class="dday white">${ddayInner(st, { showAvg: false })}${moon(72, { sleepy: true, star: '' })}</div>
     ${pushCard}
     <div class="grow"></div>
@@ -489,6 +497,22 @@ async function pushOff() {
   render();
 }
 
+// ---------- 시작일 저장 (기록하기 화면, 홈의 + 버튼 공용) ----------
+async function saveStart(date, notify) {
+  const plan = L.planStart(S.periods, date);
+  if (plan.error) throw new Error(plan.error);
+  const { data, error } = await sb.from('mg_periods').insert({ owner_id: S.user.id, start_date: plan.start, end_date: plan.end }).select('id').single();
+  if (error) throw error;
+  if (notify && S.partners.length) {
+    const { data: res, error: fe } = await sb.functions.invoke('mg-notify', { body: { period_id: data.id } });
+    if (fe) toast(`${L.fmt(date, false)} 시작으로 기록했어요. 알림은 보내지 못했어요`);
+    else if (res?.sent > 0) toast(`${L.fmt(date, false)} 시작으로 기록하고 짝꿍에게 알렸어요`);
+    else toast(`${L.fmt(date, false)} 시작으로 기록했어요. 짝꿍이 아직 알림을 켜지 않았어요`);
+  } else {
+    toast(`${L.fmt(date, false)} 시작으로 기록했어요`);
+  }
+}
+
 // ---------- 동작 ----------
 const actions = {
   'auth-mode': (el) => { S.authMode = el.dataset.m; render(); },
@@ -496,7 +520,7 @@ const actions = {
   month: (el) => {
     const d = Number(el.dataset.d);
     if (S.view === 'record') S.rec.month = shiftMonth(S.rec.month, d);
-    else S.month = shiftMonth(S.month, d);
+    else { S.month = shiftMonth(S.month, d); S.homeSel = null; }
     render();
   },
   role: async (el) => {
@@ -508,6 +532,29 @@ const actions = {
     go(role === 'owner' ? 'home' : 'partner');
   },
   'open-rec': (el) => openRec(el.dataset.mode),
+  'home-pick': (el) => {
+    const k = el.dataset.k;
+    if (k > L.todayKey()) return toast('아직 오지 않은 날이에요');
+    const hit = S.periods.find((p) => k >= p.start_date && k <= p.end_date);
+    if (hit) return toast(`이미 ${L.fmt(hit.start_date, false)}부터 기록된 날이에요`);
+    S.homeSel = S.homeSel === k ? null : k;
+    render();
+  },
+  'quick-add': async (el) => {
+    if (S.busy) return;
+    const k = el.dataset.k;
+    S.busy = true;
+    try {
+      await saveStart(k, Math.abs(L.diffDays(k, L.todayKey())) <= 2);
+      await loadOwner();
+      S.homeSel = null;
+    } catch (e) {
+      console.error(e);
+      toast(e.message && !e.code ? e.message : '기록하지 못했어요. 다시 시도해 주세요');
+    }
+    S.busy = false;
+    render();
+  },
   'rec-mode': (el) => { S.rec.mode = el.dataset.m; render(); },
   pick: (el) => {
     S.rec.date = el.dataset.k;
@@ -522,18 +569,7 @@ const actions = {
     render();
     try {
       if (r.mode === 'start') {
-        const plan = L.planStart(S.periods, r.date);
-        if (plan.error) throw new Error(plan.error);
-        const { data, error } = await sb.from('mg_periods').insert({ owner_id: S.user.id, start_date: plan.start, end_date: plan.end }).select('id').single();
-        if (error) throw error;
-        if (r.notify && S.partners.length) {
-          const { data: res, error: fe } = await sb.functions.invoke('mg-notify', { body: { period_id: data.id } });
-          if (fe) toast('기록했어요. 알림은 보내지 못했어요');
-          else if (res?.sent > 0) toast('기록하고 짝꿍에게 알렸어요');
-          else toast('기록했어요. 짝꿍이 아직 알림을 켜지 않았어요');
-        } else {
-          toast('기록했어요');
-        }
+        await saveStart(r.date, r.notify);
       } else {
         const plan = L.planEnd(S.periods, r.date);
         if (plan.error) throw new Error(plan.error);

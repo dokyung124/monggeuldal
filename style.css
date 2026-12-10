@@ -80,8 +80,8 @@ h2 { font-size: 17px; }
 .c { position: relative; height: 40px; display: flex; align-items: center; justify-content: center; }
 .c.e { visibility: hidden; }
 .c.bar::before { content: ''; position: absolute; left: 0; right: 0; top: 3px; bottom: 3px; }
-.c.bar.l::before { left: 3px; border-top-left-radius: 17px; border-bottom-left-radius: 17px; }
-.c.bar.r::before { right: 3px; border-top-right-radius: 17px; border-bottom-right-radius: 17px; }
+.c.bar.l::before { left: 2px; }
+.c.bar.r::before { right: 2px; }
 .c.past::before { background: #FF9DB5; }                 /* 지나간 그날: 진하게 */
 .c.soon::before { background: #FFE1EA; }                 /* 예상 끝나는 날까지: 흐리게 */
 .c.pred::before { background: #FFF6F8; border-top: 2px dotted #F28BA5; border-bottom: 2px dotted #F28BA5; }
@@ -210,3 +210,5 @@ button.d:disabled { opacity: .35; cursor: default; }
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .legend .lt { width: 12px; height: 12px; border-radius: 50%; }
+.hint { margin: 0; text-align: center; font-size: 14px; color: var(--muted); }
+.d.plus { background: var(--ink); color: #fff; box-shadow: 0 0 0 4px var(--pink-soft); }
