@@ -18,6 +18,7 @@ const S = {
   partners: [],    // 기록하는 사람 화면: 연결된 짝꿍들
   month: null,     // 캘린더에 보이는 달 { y, m }
   rec: null,       // 기록하기 화면 상태
+  edit: null,      // 기록 고치기 화면 상태
   invite: null,    // 만든 초대 코드
   pushOn: false,
   busy: false,
@@ -74,8 +75,9 @@ function go(view) {
 }
 
 // ---------- 캘린더 ----------
-// 그날은 이어진 막대로: 지나간 날은 진하게, 남은 예상 날짜는 흐리게, 다음 예정은 점선
-function calendar(mo, { marks, pick = null, selected = null, range = null, maxKey = null, plusAt = null }) {
+// 일반 캘린더처럼 날짜 숫자가 위, 그날 막대는 숫자 아래에 이어져요
+//  지나간 날 진하게 · 예상 끝나는 날까지 흐리게 · 다음 예정은 점선
+function calendar(mo, { marks, pick = null, selected = null, range = null }) {
   const t = L.todayKey();
   const first = new Date(Date.UTC(mo.y, mo.m, 1)).getUTCDay();
   const days = new Date(Date.UTC(mo.y, mo.m + 1, 0)).getUTCDate();
@@ -94,18 +96,15 @@ function calendar(mo, { marks, pick = null, selected = null, range = null, maxKe
       const endsHere = wd === 6 || n === days || info(L.addDays(k, 1))?.gid !== mk.gid;
       cc += ` bar ${mk.kind}${startsHere ? ' l' : ''}${endsHere ? ' r' : ''}`;
     }
+    if (wd === 0) cc += ' sun';
     let dc = 'd';
     if (selected === k) dc += ' s';
     else if (k === t) dc += ' t';
     const label = `${L.fmt(k)}${mk ? ` · ${names[mk.kind]}` : ''}${k === t ? ' · 오늘' : ''}`;
-    if (plusAt === k) {
-      cells += `<div class="${cc}"><button class="d plus" data-act="quick-add" data-k="${k}" aria-label="${L.fmt(k)} 시작일로 기록하기">${I.plus}</button></div>`;
-    } else if (pick) {
-      const dis = maxKey && k > maxKey ? ' disabled' : '';
-      cells += `<div class="${cc}"><button class="${dc}" data-act="${pick}" data-k="${k}" aria-label="${label}"${dis}>${n}</button></div>`;
-    } else {
-      cells += `<div class="${cc}"><span class="${dc}" aria-label="${label}">${n}</span></div>`;
-    }
+    const inner = `<span class="${dc}">${n}</span>`;
+    cells += pick
+      ? `<button class="${cc}" data-act="${pick}" data-k="${k}" aria-label="${label}" aria-pressed="${selected === k}">${inner}</button>`
+      : `<div class="${cc}" aria-label="${label}">${inner}</div>`;
   }
   return `
     <div class="card cal">
@@ -161,36 +160,45 @@ function viewRole() {
 }
 
 // ---------- 화면: 홈 (기록하는 사람) ----------
-// 맨 위 글자: 그날 중이면 'N일째', 아니면 다음 예정일까지 'N일 전'
+// 맨 위 글자: 그날 중이면 'N일째', 아니면 다음 그날까지 'N일 전'
 function statusText(st) {
-  if (!st.last) return '첫 기록을 남겨요';
   if (st.ongoing) return `${st.ongoing.day}일째`;
+  if (st.next == null) return '첫 기록을 남겨요';
   if (st.dday > 0) return `${st.dday}일 전`;
   if (st.dday === 0) return '오늘 예정';
   return `${-st.dday}일 지남`;
 }
+const recordAt = (k) => S.periods.find((p) => k >= p.start_date && k <= p.end_date) || null;
+
 function viewHome() {
   const st = L.computeStats(S.periods);
   const marks = L.dayMarks(S.periods, st.preds);
-  const btn = st.ongoing
-    ? `<button class="btn" data-act="open-rec" data-mode="end">끝난 날 기록하기</button>`
-    : `<button class="btn" data-act="open-rec" data-mode="start">${I.plus}그날 시작했어요</button>`;
+  const sel = S.homeSel;
+  const selRec = sel ? recordAt(sel) : null;
+  let hint = '날짜를 누르면 기록하거나 고칠 수 있어요';
+  if (sel && selRec) hint = `${L.fmt(selRec.start_date, false)}–${L.fmt(selRec.end_date, false)} 기록 · 편집하기로 고칠 수 있어요`;
+  else if (sel) hint = `${L.fmt(sel)} · + 를 누르면 시작일로 기록돼요`;
+  const plus = sel && !selRec
+    ? `<button class="fab" data-act="quick-add" data-k="${sel}" aria-label="${L.fmt(sel)} 시작일로 기록하기" ${S.busy ? 'disabled' : ''}>${ic('<path d="M12 5v14M5 12h14"/>', 26, 2.6)}</button>`
+    : '';
   return `
     <div class="top">
       <div class="brand">${moon(40)}<h1>${statusText(st)}</h1></div>
       <button class="icon-btn heart" data-act="go" data-v="connect" aria-label="짝꿍 연결">${I.heart}</button>
     </div>
-    ${calendar(S.month, { marks, pick: 'home-pick', plusAt: S.homeSel })}
-    <p class="hint">${S.homeSel ? `${L.fmt(S.homeSel)} · + 를 누르면 시작일로 기록돼요` : '날짜를 누르면 바로 시작일을 기록할 수 있어요'}</p>
+    ${calendar(S.month, { marks, pick: 'home-pick', selected: sel })}
+    <p class="hint">${hint}</p>
     <button class="link-row" data-act="go" data-v="stats">${I.chart}<b>주기 그래프</b><span class="muted">지난 기록${st.recent.length ? ` · 평균 ${st.cyc}일` : ''}</span>${I.right}</button>
     <div class="grow"></div>
-    ${btn}`;
+    <div class="bottom-row">
+      <button class="btn" data-act="edit-open">편집하기</button>
+      ${plus}
+    </div>`;
 }
 
-// ---------- 화면: 기록하기 ----------
-function openRec(mode) {
-  const t = L.todayKey();
-  S.rec = { mode, date: t, month: thisMonth(), notify: true };
+// ---------- 화면: 새로 기록하기 ----------
+function openRec(mode, date = L.todayKey()) {
+  S.rec = { mode, date, month: { y: L.fromKey(date).getUTCFullYear(), m: L.fromKey(date).getUTCMonth() }, notify: L.shouldNotify(date) };
   go('record');
 }
 function viewRecord() {
@@ -201,6 +209,7 @@ function viewRecord() {
   let range = null;
   let canSave = true;
   let note = '';
+  const today = (k) => (k === t ? ' · 오늘' : '');
   if (r.mode === 'start') {
     const plan = L.planStart(S.periods, r.date);
     if (plan.error) {
@@ -209,12 +218,14 @@ function viewRecord() {
     } else {
       range = [plan.start, plan.end];
       rows = `
-        <div class="row"><span class="label">시작일</span><span class="val">${L.fmt(r.date)}${r.date === t ? ' · 오늘' : ''}</span></div>
+        <div class="row"><span class="label">시작일</span><span class="val">${L.fmt(r.date)}${today(r.date)}</span></div>
         <div class="row"><span class="label">끝나는 날</span><span style="display:flex;align-items:center;gap:8px"><span class="val">${L.fmt(plan.end)}</span><span class="chip">자동</span></span></div>`;
     }
-    note = S.partners.length
-      ? '기록하면 짝꿍에게 <b>바로 알림</b>이 가요.<br>끝나는 날은 <b>6일째</b>로 자동으로 정해져요.'
-      : '끝나는 날은 <b>6일째</b>로 자동으로 정해져요.<br>짝꿍을 연결하면 알림도 보낼 수 있어요.';
+    note = r.date > t
+      ? '앞으로의 날짜는 미리 적어 두는 기록이에요.<br>끝나는 날은 <b>6일째</b>로 자동으로 정해져요.'
+      : S.partners.length
+        ? '기록하면 짝꿍에게 <b>바로 알림</b>이 가요.<br>끝나는 날은 <b>6일째</b>로 자동으로 정해져요.'
+        : '끝나는 날은 <b>6일째</b>로 자동으로 정해져요.<br>짝꿍을 연결하면 알림도 보낼 수 있어요.';
   } else {
     const plan = L.planEnd(S.periods, r.date);
     if (!plan.error) marks = L.dayMarks(S.periods.filter((p) => p.id !== plan.id), []);
@@ -225,25 +236,55 @@ function viewRecord() {
       range = [plan.start, plan.end];
       rows = `
         <div class="row"><span class="label">시작일</span><span class="val">${L.fmt(plan.start)}</span></div>
-        <div class="row"><span class="label">끝난 날</span><span class="val">${L.fmt(r.date)}${r.date === t ? ' · 오늘' : ''}</span></div>`;
+        <div class="row"><span class="label">끝난 날</span><span class="val">${L.fmt(r.date)}${today(r.date)}</span></div>`;
     }
     note = '자동으로 정해진 끝나는 날을 실제로 끝난 날로 고쳐요.';
   }
-  const notifyBox = r.mode === 'start' && S.partners.length && canSave
+  const notifyBox = r.mode === 'start' && S.partners.length && canSave && r.date <= t
     ? `<label class="check"><input type="checkbox" data-act="notify" ${r.notify ? 'checked' : ''}>짝꿍에게 알림 보내기</label>`
     : '';
   return `
-    <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1>기록하기</h1></div>
+    <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1>편집하기</h1></div>
     <div class="seg" role="group" aria-label="기록 종류">
       <button data-act="rec-mode" data-m="start" aria-pressed="${r.mode === 'start'}">시작했어요</button>
       <button data-act="rec-mode" data-m="end" aria-pressed="${r.mode === 'end'}">끝났어요</button>
     </div>
-    ${calendar(r.month, { marks, pick: 'pick', selected: r.date, range, maxKey: t })}
+    ${calendar(r.month, { marks, pick: 'pick', selected: r.date, range })}
     <div class="row-card">${rows}</div>
     <div class="note">${moon(34, { star: '' })}<div>${note}</div></div>
     ${notifyBox}
     <div class="grow"></div>
     <button class="btn" data-act="save-rec" ${canSave && !S.busy ? '' : 'disabled'}>${S.busy ? '기록하는 중…' : '이 날로 기록할게요'}</button>`;
+}
+
+// ---------- 화면: 기록 고치기 (이미 기록된 날) ----------
+function openEdit(rec, focus) {
+  const field = focus && focus !== rec.start_date ? 'end' : 'start';
+  S.edit = { id: rec.id, field, start: rec.start_date, end: rec.end_date, orig: { ...rec }, month: { y: L.fromKey(focus || rec.start_date).getUTCFullYear(), m: L.fromKey(focus || rec.start_date).getUTCMonth() } };
+  go('edit');
+}
+function viewEdit() {
+  const e = S.edit;
+  const others = S.periods.filter((p) => p.id !== e.id);
+  const marks = L.dayMarks(others, []);
+  const plan = L.planEdit(S.periods, e.id, e.start, e.end);
+  const changed = e.start !== e.orig.start_date || e.end !== e.orig.end_date;
+  const days = L.diffDays(e.start, e.end) + 1;
+  return `
+    <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1 style="flex-grow:1">기록 고치기</h1><button class="text-btn danger" data-act="edit-delete">지우기</button></div>
+    <div class="seg" role="group" aria-label="고칠 날짜">
+      <button data-act="edit-field" data-f="start" aria-pressed="${e.field === 'start'}">시작일</button>
+      <button data-act="edit-field" data-f="end" aria-pressed="${e.field === 'end'}">끝난 날</button>
+    </div>
+    ${calendar(e.month, { marks, pick: 'edit-pick', selected: e.field === 'start' ? e.start : e.end, range: plan.error ? null : [e.start, e.end] })}
+    <div class="row-card">
+      <div class="row"><span class="label">시작일</span><span class="val">${L.fmt(e.start)}</span></div>
+      <div class="row"><span class="label">끝난 날</span><span class="val">${L.fmt(e.end)}</span></div>
+      ${plan.error ? `<div class="row"><span class="err">${plan.error}</span></div>` : `<div class="row"><span class="label">기간</span><span class="val">${days}일</span></div>`}
+    </div>
+    <div class="note">${moon(34, { star: '' })}<div>위에서 <b>${e.field === 'start' ? '시작일' : '끝난 날'}</b>을 고른 뒤, 캘린더에서 날짜를 누르면 바뀌어요.</div></div>
+    <div class="grow"></div>
+    <button class="btn" data-act="edit-save" ${!plan.error && changed && !S.busy ? '' : 'disabled'}>${S.busy ? '저장하는 중…' : '고친 대로 저장할게요'}</button>`;
 }
 
 // ---------- 화면: 짝꿍 연결 ----------
@@ -386,7 +427,7 @@ function viewPartner() {
 // ---------- 그리기 ----------
 function render() {
   document.body.classList.toggle('partner', S.view === 'partner');
-  const views = { auth: viewAuth, role: viewRole, home: viewHome, record: viewRecord, connect: viewConnect, stats: viewStats, partner: viewPartner };
+  const views = { auth: viewAuth, role: viewRole, home: viewHome, record: viewRecord, edit: viewEdit, connect: viewConnect, stats: viewStats, partner: viewPartner };
   $app.innerHTML = views[S.view] ? views[S.view]() : '<p class="loading">몽글몽글 불러오는 중…</p>';
 }
 
@@ -503,7 +544,7 @@ async function saveStart(date, notify) {
   if (plan.error) throw new Error(plan.error);
   const { data, error } = await sb.from('mg_periods').insert({ owner_id: S.user.id, start_date: plan.start, end_date: plan.end }).select('id').single();
   if (error) throw error;
-  if (notify && S.partners.length) {
+  if (notify && L.shouldNotify(date) && S.partners.length) {
     const { data: res, error: fe } = await sb.functions.invoke('mg-notify', { body: { period_id: data.id } });
     if (fe) toast(`${L.fmt(date, false)} 시작으로 기록했어요. 알림은 보내지 못했어요`);
     else if (res?.sent > 0) toast(`${L.fmt(date, false)} 시작으로 기록하고 짝꿍에게 알렸어요`);
@@ -520,6 +561,7 @@ const actions = {
   month: (el) => {
     const d = Number(el.dataset.d);
     if (S.view === 'record') S.rec.month = shiftMonth(S.rec.month, d);
+    else if (S.view === 'edit') S.edit.month = shiftMonth(S.edit.month, d);
     else { S.month = shiftMonth(S.month, d); S.homeSel = null; }
     render();
   },
@@ -534,18 +576,24 @@ const actions = {
   'open-rec': (el) => openRec(el.dataset.mode),
   'home-pick': (el) => {
     const k = el.dataset.k;
-    if (k > L.todayKey()) return toast('아직 오지 않은 날이에요');
-    const hit = S.periods.find((p) => k >= p.start_date && k <= p.end_date);
-    if (hit) return toast(`이미 ${L.fmt(hit.start_date, false)}부터 기록된 날이에요`);
     S.homeSel = S.homeSel === k ? null : k;
     render();
+  },
+  'edit-open': () => {
+    const sel = S.homeSel;
+    const rec = sel ? recordAt(sel) : null;
+    if (rec) return openEdit(rec, sel);
+    const st = L.computeStats(S.periods);
+    if (!sel && st.ongoing) return openEdit(st.last, L.todayKey());
+    openRec('start', sel || L.todayKey());
   },
   'quick-add': async (el) => {
     if (S.busy) return;
     const k = el.dataset.k;
     S.busy = true;
+    render();
     try {
-      await saveStart(k, Math.abs(L.diffDays(k, L.todayKey())) <= 2);
+      await saveStart(k, true);
       await loadOwner();
       S.homeSel = null;
     } catch (e) {
@@ -555,10 +603,41 @@ const actions = {
     S.busy = false;
     render();
   },
+  'edit-field': (el) => { S.edit.field = el.dataset.f; render(); },
+  'edit-pick': (el) => {
+    const k = el.dataset.k;
+    if (S.edit.field === 'start') S.edit.start = k;
+    else S.edit.end = k;
+    render();
+  },
+  'edit-save': async () => {
+    const e = S.edit;
+    const plan = L.planEdit(S.periods, e.id, e.start, e.end);
+    if (plan.error || S.busy) return;
+    S.busy = true;
+    render();
+    const { error } = await sb.from('mg_periods').update({ start_date: plan.start, end_date: plan.end }).eq('id', e.id);
+    S.busy = false;
+    if (error) { render(); return toast('저장하지 못했어요. 다시 시도해 주세요'); }
+    await loadOwner();
+    S.homeSel = null;
+    toast(`${L.fmt(plan.start, false)}–${L.fmt(plan.end, false)}로 고쳤어요`);
+    go('home');
+  },
+  'edit-delete': async () => {
+    const e = S.edit;
+    if (!confirm(`${L.fmt(e.orig.start_date)}부터의 기록을 지울까요?`)) return;
+    const { error } = await sb.from('mg_periods').delete().eq('id', e.id);
+    if (error) return toast('지우지 못했어요');
+    await loadOwner();
+    S.homeSel = null;
+    toast('기록을 지웠어요');
+    go('home');
+  },
   'rec-mode': (el) => { S.rec.mode = el.dataset.m; render(); },
   pick: (el) => {
     S.rec.date = el.dataset.k;
-    S.rec.notify = Math.abs(L.diffDays(S.rec.date, L.todayKey())) <= 2;
+    S.rec.notify = L.shouldNotify(S.rec.date);
     render();
   },
   notify: (el) => { S.rec.notify = el.checked; },
@@ -579,7 +658,7 @@ const actions = {
       }
       await loadOwner();
       S.busy = false;
-      S.month = thisMonth();
+      S.homeSel = null;
       go('home');
     } catch (e) {
       console.error(e);

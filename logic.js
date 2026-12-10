@@ -33,32 +33,37 @@ export function autoEnd(start) {
 }
 
 // 기록 목록으로 평균 주기, 평균 기간, 다음 예정일 계산
+// (미리 넣어 둔 앞으로의 기록은 평균 계산에서 빼고, 다음 예정일로 써요)
 export function computeStats(periods, today = todayKey()) {
   const sorted = [...periods].sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+  const done = sorted.filter((p) => p.start_date <= today);
+  const upcoming = sorted.filter((p) => p.start_date > today);
   const cycles = [];
-  for (let i = 1; i < sorted.length; i++) {
-    const len = diffDays(sorted[i - 1].start_date, sorted[i].start_date);
+  for (let i = 1; i < done.length; i++) {
+    const len = diffDays(done[i - 1].start_date, done[i].start_date);
     // 기록을 빠뜨려 생긴 너무 긴 간격은 주기 계산에서 빼요
-    if (len >= 15 && len <= 60) cycles.push({ start: sorted[i - 1].start_date, len });
+    if (len >= 15 && len <= 60) cycles.push({ start: done[i - 1].start_date, len });
   }
   const recent = cycles.slice(-6);
   const avgCycle = recent.length ? recent.reduce((s, c) => s + c.len, 0) / recent.length : 28;
-  const durs = sorted.slice(-6).map((p) => diffDays(p.start_date, p.end_date) + 1);
-  const avgDur = durs.length ? durs.reduce((s, v) => s + v, 0) / durs.length : 6;
+  const durs = done.slice(-6).map((p) => diffDays(p.start_date, p.end_date) + 1);
+  const avgDur = durs.length ? durs.reduce((s, v) => s + v, 0) / durs.length : END_OFFSET + 1;
   const cyc = Math.round(avgCycle);
   const dur = Math.max(1, Math.round(avgDur));
-  const last = sorted[sorted.length - 1] || null;
+  const last = done[done.length - 1] || null;
 
   let ongoing = null;
-  if (last && today >= last.start_date && today <= last.end_date) {
+  if (last && today <= last.end_date) {
     ongoing = { day: diffDays(last.start_date, today) + 1, end: last.end_date };
   }
 
-  const next = last ? addDays(last.start_date, cyc) : null;
+  const next = upcoming[0]?.start_date || (last ? addDays(last.start_date, cyc) : null);
   const preds = [];
-  if (next) {
+  const base = upcoming.length ? upcoming[upcoming.length - 1].start_date : null;
+  const firstPred = base ? addDays(base, cyc) : next;
+  if (firstPred) {
     for (let k = 0; k < 3; k++) {
-      const s = addDays(next, k * cyc);
+      const s = addDays(firstPred, k * cyc);
       preds.push({ start: s, end: addDays(s, dur - 1) });
     }
   }
@@ -79,6 +84,20 @@ export function computeStats(periods, today = todayKey()) {
     min: lens.length ? Math.min(...lens) : null,
     max: lens.length ? Math.max(...lens) : null,
   };
+}
+
+// 짝꿍 알림: 오늘이나 이틀 전까지 시작한 기록만 바로 알려요 (앞으로의 날짜·오래된 기록은 X)
+export function shouldNotify(start, today = todayKey()) {
+  return start <= today && diffDays(start, today) <= 2;
+}
+
+// 이미 있는 기록의 시작일·끝난 날 고치기
+export function planEdit(periods, id, start, end) {
+  if (end < start) return { error: '끝난 날이 시작일보다 빨라요' };
+  if (diffDays(start, end) > 15) return { error: '기간이 16일보다 길 수 없어요' };
+  const clash = periods.find((p) => p.id !== id && !(end < p.start_date || start > p.end_date));
+  if (clash) return { error: `${fmt(clash.start_date, false)} 기록과 겹쳐요` };
+  return { id, start, end };
 }
 
 // 날짜별 표시 상태 만들기
