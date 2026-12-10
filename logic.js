@@ -1,0 +1,122 @@
+// 몽글달 계산 로직 (날짜·주기·예정일) — 화면 코드와 분리된 순수 함수들
+
+export const END_OFFSET = 4; // 끝나는 날 = 시작일 포함 5일째
+export const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const DAY = 86400000;
+
+// 날짜는 모두 'YYYY-MM-DD' 문자열로 다뤄요 (시간대 문제 방지)
+export function fromKey(k) {
+  const [y, m, d] = k.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+export function toKey(d) {
+  return d.toISOString().slice(0, 10);
+}
+export function keyOf(y, m, d) {
+  return toKey(new Date(Date.UTC(y, m, d)));
+}
+export function todayKey(now = new Date()) {
+  return keyOf(now.getFullYear(), now.getMonth(), now.getDate());
+}
+export function addDays(k, n) {
+  return toKey(new Date(fromKey(k).getTime() + n * DAY));
+}
+export function diffDays(a, b) {
+  return Math.round((fromKey(b) - fromKey(a)) / DAY);
+}
+export function fmt(k, withWd = true) {
+  const d = fromKey(k);
+  return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일` + (withWd ? ` (${WD[d.getUTCDay()]})` : '');
+}
+export function autoEnd(start) {
+  return addDays(start, END_OFFSET);
+}
+
+// 기록 목록으로 평균 주기, 평균 기간, 다음 예정일 계산
+export function computeStats(periods, today = todayKey()) {
+  const sorted = [...periods].sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+  const cycles = [];
+  for (let i = 1; i < sorted.length; i++) {
+    const len = diffDays(sorted[i - 1].start_date, sorted[i].start_date);
+    // 기록을 빠뜨려 생긴 너무 긴 간격은 주기 계산에서 빼요
+    if (len >= 15 && len <= 60) cycles.push({ start: sorted[i - 1].start_date, len });
+  }
+  const recent = cycles.slice(-6);
+  const avgCycle = recent.length ? recent.reduce((s, c) => s + c.len, 0) / recent.length : 28;
+  const durs = sorted.slice(-6).map((p) => diffDays(p.start_date, p.end_date) + 1);
+  const avgDur = durs.length ? durs.reduce((s, v) => s + v, 0) / durs.length : 5;
+  const cyc = Math.round(avgCycle);
+  const dur = Math.max(1, Math.round(avgDur));
+  const last = sorted[sorted.length - 1] || null;
+
+  let ongoing = null;
+  if (last && today >= last.start_date && today <= last.end_date) {
+    ongoing = { day: diffDays(last.start_date, today) + 1, end: last.end_date };
+  }
+
+  const next = last ? addDays(last.start_date, cyc) : null;
+  const preds = [];
+  if (next) {
+    for (let k = 0; k < 3; k++) {
+      const s = addDays(next, k * cyc);
+      preds.push({ start: s, end: addDays(s, dur - 1) });
+    }
+  }
+  const lens = recent.map((c) => c.len);
+  return {
+    sorted,
+    cycles,
+    recent,
+    avgCycle,
+    avgDur,
+    cyc,
+    dur,
+    last,
+    ongoing,
+    next,
+    dday: next ? diffDays(today, next) : null,
+    preds,
+    min: lens.length ? Math.min(...lens) : null,
+    max: lens.length ? Math.max(...lens) : null,
+  };
+}
+
+// 날짜별 표시 상태 만들기: 'p' 기록된 날, 'f' 예정일
+export function dayMarks(periods, preds) {
+  const marks = new Map();
+  for (const p of periods) {
+    for (let k = p.start_date; k <= p.end_date; k = addDays(k, 1)) marks.set(k, 'p');
+  }
+  for (const r of preds) {
+    for (let k = r.start; k <= r.end; k = addDays(k, 1)) if (!marks.has(k)) marks.set(k, 'f');
+  }
+  return marks;
+}
+
+// 새 시작 기록 검사: 겹치면 오류, 다음 기록과 겹치면 끝나는 날을 줄여요
+export function planStart(periods, start) {
+  const hit = periods.find((p) => start >= p.start_date && start <= p.end_date);
+  if (hit) return { error: `이미 ${fmt(hit.start_date, false)}부터 기록된 날이에요` };
+  let end = autoEnd(start);
+  const nextRec = periods
+    .filter((p) => p.start_date > start)
+    .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))[0];
+  if (nextRec && end >= nextRec.start_date) end = addDays(nextRec.start_date, -1);
+  return { start, end };
+}
+
+// 끝난 날 기록: 그날 이전에 시작한 가장 최근 기록(15일 이내)을 찾아요
+export function planEnd(periods, end) {
+  const target = periods
+    .filter((p) => p.start_date <= end && diffDays(p.start_date, end) <= 15)
+    .sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0];
+  if (!target) return { error: '이 날 전에 시작한 기록이 없어요' };
+  const clash = periods.find((p) => p.id !== target.id && p.start_date > target.start_date && p.start_date <= end);
+  if (clash) return { error: '다음 기록과 겹쳐요' };
+  return { id: target.id, start: target.start_date, end };
+}
+
+// 초대 코드 표시: ABC123 -> ABC-123
+export function prettyCode(c) {
+  return c && c.length === 6 ? `${c.slice(0, 3)}-${c.slice(3)}` : c || '';
+}
