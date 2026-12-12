@@ -19,6 +19,7 @@ const S = {
   month: null,     // 캘린더에 보이는 달 { y, m }
   rec: null,       // 기록하기 화면 상태
   homeSel: null,   // 홈에서 고른 날 (+ 버튼 표시)
+  nickOpen: false, // 짝꿍 화면: 이름 바꾸기 칸 열림
   slide: null,     // 달 넘김 움직임 방향
   invite: null,    // 만든 초대 코드
   pushOn: false,
@@ -290,6 +291,16 @@ function viewRecord() {
 }
 
 // ---------- 화면: 짝꿍 연결 ----------
+// 내 이름 바꾸는 칸 (기록하는 사람 · 짝꿍 공용)
+function nickForm(help) {
+  return `
+    <form data-form="nick" class="nick-form" novalidate>
+      <input name="nick" class="nick-input" maxlength="12" value="${esc(S.profile?.nickname || '')}" placeholder="이름" aria-label="내 이름" autocomplete="nickname">
+      <button class="btn small" type="submit" style="width:auto;padding:0 20px" ${S.busy ? 'disabled' : ''}>저장</button>
+    </form>
+    <p class="sub" style="margin:0 6px">${help}</p>`;
+}
+
 function viewConnect() {
   const inv = S.invite;
   const codeBlock = inv
@@ -308,6 +319,8 @@ function viewConnect() {
     : '<p class="desc" style="padding:10px 0">아직 연결된 짝꿍이 없어요</p>';
   return `
     <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1>짝꿍 연결</h1></div>
+    <h2 class="section-title">내 이름</h2>
+    ${nickForm("짝꿍 화면에 'OO님의 캘린더'로 보여요")}
     <h2 class="section-title">내 초대 코드</h2>
     <div class="card center">${codeBlock}</div>
     <h2 class="section-title">짝꿍이 할 수 있는 것</h2>
@@ -423,7 +436,8 @@ function viewPartner() {
     <p class="foot">${esc(S.ownerName || '짝꿍')}님의 캘린더 · 기록은 짝꿍만 할 수 있어요</p>
     <div class="grow"></div>
     ${pushCard}
-    <div style="display:flex;justify-content:center;gap:8px"><button class="text-btn" data-act="unlink-owner">연결 끊기</button><button class="text-btn" data-act="logout">로그아웃</button></div>`;
+    ${S.nickOpen ? nickForm('짝꿍의 연결 목록에 이 이름으로 보여요') : ''}
+    <div style="display:flex;justify-content:center;gap:4px;flex-wrap:wrap"><button class="text-btn" data-act="nick-open">${S.nickOpen ? '닫기' : '내 이름 바꾸기'}</button><button class="text-btn" data-act="unlink-owner">연결 끊기</button><button class="text-btn" data-act="logout">로그아웃</button></div>`;
 }
 
 // ---------- 그리기 ----------
@@ -691,6 +705,7 @@ const actions = {
     await loadPartner();
     render();
   },
+  'nick-open': () => { S.nickOpen = !S.nickOpen; render(); },
   'push-on': () => pushOn(),
   'push-off': () => pushOff(),
   logout: async () => {
@@ -773,6 +788,19 @@ $app.addEventListener('submit', async (e) => {
       if (error) { $err.textContent = authError(error, 'login'); return; }
       await afterLogin(data.user);
     }
+  }
+  if (form.dataset.form === 'nick') {
+    const nick = String(fd.get('nick') || '').trim().slice(0, 12);
+    if (!nick) return toast('이름을 넣어 주세요');
+    if (S.busy) return;
+    S.busy = true;
+    const { error } = await sb.from('mg_profiles').update({ nickname: nick }).eq('id', S.user.id);
+    S.busy = false;
+    if (error) { render(); return toast('이름을 저장하지 못했어요'); }
+    S.profile.nickname = nick;
+    S.nickOpen = false;
+    render();
+    return toast(`'${nick}'(으)로 바꿨어요`);
   }
   if (form.dataset.form === 'redeem') {
     const $err = document.getElementById('code-err');
