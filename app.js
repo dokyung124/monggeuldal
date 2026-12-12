@@ -406,22 +406,21 @@ function viewPartner() {
   } else {
     pushCard = `<div class="note pink"><span class="icon-btn" style="width:40px;height:40px;box-shadow:none">${I.bell}</span><div style="flex-grow:1"><b>알림이 꺼져 있어요</b><br><span style="font-size:14px">켜 두면 시작하는 날 알려드려요</span></div><button class="btn small" style="width:auto;padding:0 16px" data-act="push-on">켜기</button></div>`;
   }
+  // 기록하는 사람 홈과 똑같은 모양 — 날짜를 눌러도 아무것도 바뀌지 않는 보기 전용
   return `
     <div class="top">
-      <div class="brand">${moon(40, { star: '#C9B6F5' })}<h1 style="font-size:22px">${esc(S.ownerName || '짝꿍')} 캘린더</h1></div>
-      <span class="chip" style="display:flex;align-items:center;gap:6px;background:#fff;color:#6E4B58;min-height:32px;padding:0 12px;border-radius:16px">${I.eye}보기 전용</span>
+      <div class="brand">${moon(40)}<h1 class="status">${statusText(st)}</h1></div>
+      <span class="chip" style="display:flex;align-items:center;gap:6px;background:#fff;color:#6E4B58;min-height:32px;padding:0 12px;border-radius:16px;flex-shrink:0">${I.eye}보기 전용</span>
     </div>
     ${calendar(S.month, { marks })}
-    <div class="dday white">${ddayInner(st, { showAvg: false })}${moon(72, { sleepy: true, star: '' })}</div>
-    ${pushCard}
+    <p class="foot">${esc(S.ownerName || '짝꿍')}님의 캘린더 · 기록은 짝꿍만 할 수 있어요</p>
     <div class="grow"></div>
-    <p class="foot">기록은 짝꿍만 할 수 있어요</p>
+    ${pushCard}
     <div style="display:flex;justify-content:center;gap:8px"><button class="text-btn" data-act="unlink-owner">연결 끊기</button><button class="text-btn" data-act="logout">로그아웃</button></div>`;
 }
 
 // ---------- 그리기 ----------
 function render() {
-  document.body.classList.toggle('partner', S.view === 'partner');
   const views = { auth: viewAuth, role: viewRole, home: viewHome, record: viewRecord, connect: viewConnect, stats: viewStats, partner: viewPartner };
   $app.innerHTML = views[S.view] ? views[S.view]() : '<p class="loading">몽글몽글 불러오는 중…</p>';
 }
