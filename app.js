@@ -715,6 +715,22 @@ $app.addEventListener('change', (e) => {
   if (el) actions.notify(el);
 });
 
+// 가입·로그인 오류를 알아듣기 쉬운 말로 (모르는 오류는 원래 문구를 같이 보여줘요)
+function authError(error, mode) {
+  const m = String(error?.message || error || '');
+  console.error('auth error', error);
+  if (/fetch|network|load failed/i.test(m)) return '서버에 연결하지 못했어요. config.js의 Supabase 주소를 확인해 주세요';
+  if (/api key|apikey|jwt|unauthorized/i.test(m)) return 'Supabase 키가 맞지 않아요. config.js의 anon 키를 확인해 주세요';
+  if (/already registered|already been registered|user already exists/i.test(m)) return '이미 가입된 이메일이에요. 다른 앱에서 쓰던 비밀번호로 로그인해 보세요';
+  if (/rate limit|too many|security purposes/i.test(m)) return '잠깐 사이에 너무 많이 시도했어요. 1시간쯤 뒤에 다시 해 주세요 (Confirm email을 끄면 줄어요)';
+  if (/signups? not allowed|signup is disabled|sign ups are disabled/i.test(m)) return 'Supabase에서 새 가입이 막혀 있어요. Authentication 설정에서 가입 허용을 켜 주세요';
+  if (/email.*(invalid|validate)|invalid.*email/i.test(m)) return '이메일 주소 형식을 확인해 주세요';
+  if (/password/i.test(m) && mode === 'signup') return `비밀번호 조건이 맞지 않아요 (${m})`;
+  if (/not confirmed/i.test(m)) return '메일 인증이 아직 안 됐어요. 메일함에서 인증 링크를 눌러 주세요';
+  if (/invalid login credentials/i.test(m)) return '이메일이나 비밀번호를 확인해 주세요';
+  return `${mode === 'signup' ? '가입' : '로그인'}하지 못했어요 (${m || '알 수 없는 오류'})`;
+}
+
 $app.addEventListener('submit', async (e) => {
   e.preventDefault();
   const form = e.target;
@@ -730,13 +746,17 @@ $app.addEventListener('submit', async (e) => {
     }
     $err.textContent = '';
     if (S.authMode === 'signup') {
-      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { nickname: nick } } });
-      if (error) { $err.textContent = error.message.includes('registered') ? '이미 가입된 이메일이에요' : '가입하지 못했어요. 다시 시도해 주세요'; return; }
+      let data, error;
+      try { ({ data, error } = await sb.auth.signUp({ email, password: pw, options: { data: { nickname: nick } } })); }
+      catch (ex) { error = ex; }
+      if (error) { $err.textContent = authError(error, 'signup'); return; }
       if (data.session) await afterLogin(data.user);
       else { S.authMode = 'login'; render(); toast('가입됐어요. 메일 인증 후 로그인해 주세요'); }
     } else {
-      const { data, error } = await sb.auth.signInWithPassword({ email, password: pw });
-      if (error) { $err.textContent = '이메일이나 비밀번호를 확인해 주세요'; return; }
+      let data, error;
+      try { ({ data, error } = await sb.auth.signInWithPassword({ email, password: pw })); }
+      catch (ex) { error = ex; }
+      if (error) { $err.textContent = authError(error, 'login'); return; }
       await afterLogin(data.user);
     }
   }
