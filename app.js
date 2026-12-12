@@ -562,9 +562,9 @@ async function saveStart(date, notify) {
   if (error) throw error;
   if (notify && L.shouldNotify(date) && S.partners.length) {
     const { data: res, error: fe } = await sb.functions.invoke('mg-notify', { body: { period_id: data.id } });
-    if (fe) toast(`${L.fmt(date, false)} 시작으로 기록했어요. 알림은 보내지 못했어요`);
+    if (fe) toast(`${L.fmt(date, false)} 시작으로 기록했어요 · 알림은 못 보냈어요`);
     else if (res?.sent > 0) toast(`${L.fmt(date, false)} 시작으로 기록하고 짝꿍에게 알렸어요`);
-    else toast(`${L.fmt(date, false)} 시작으로 기록했어요. 짝꿍이 아직 알림을 켜지 않았어요`);
+    else toast(`${L.fmt(date, false)} 시작으로 기록했어요 · 짝꿍 알림이 꺼져 있어요`);
   } else {
     toast(`${L.fmt(date, false)} 시작으로 기록했어요`);
   }
