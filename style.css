@@ -241,3 +241,16 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .grid.slide-prev { animation: slidePrev .22s ease-out; }
 @keyframes slideNext { from { transform: translateX(36px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes slidePrev { from { transform: translateX(-36px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* 날짜를 누르면 오른쪽 아래에 나타나는 버튼과 안내 */
+.fabs {
+  position: fixed; z-index: 6; right: max(20px, calc(50% - 210px)); bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex; align-items: center; gap: 10px; justify-content: flex-end;
+  left: max(20px, calc(50% - 210px));
+}
+.fab-tip {
+  background: #fff; border-radius: 16px; padding: 10px 14px; font-size: 14px; line-height: 1.4;
+  box-shadow: 0 4px 14px rgba(74, 35, 51, .15); animation: pop .18s ease-out;
+}
+.fabs .fab { width: 60px; height: 60px; flex: 0 0 60px; }
+.fab.danger { background: #fff; color: #B0283D; box-shadow: 0 6px 16px rgba(176, 40, 61, .25); }
