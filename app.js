@@ -154,6 +154,7 @@ function viewAuth() {
 function viewRole() {
   return `
     <div class="hero">${moon(76)}<h1>어떻게 쓸까요?</h1><p>나중에 바꾸기 어려우니 천천히 골라 주세요</p></div>
+    <div class="field"><label for="role-nick">내 이름 (짝꿍에게 보여요)</label><input id="role-nick" class="nick-input" maxlength="12" value="${esc(S.profile?.nickname || '')}" placeholder="이름" autocomplete="nickname"></div>
     <button class="choice" data-act="role" data-r="owner"><b>내 캘린더 쓰기</b><span>그날을 기록하고 짝꿍에게 알려줄게요</span></button>
     <button class="choice" data-act="role" data-r="partner"><b>짝꿍 캘린더 보기</b><span>초대 코드로 연결하고 알림을 받을게요</span></button>
     <div class="grow"></div>
@@ -296,7 +297,7 @@ function nickForm(help) {
   return `
     <form data-form="nick" class="nick-form" novalidate>
       <input name="nick" class="nick-input" maxlength="12" value="${esc(S.profile?.nickname || '')}" placeholder="이름" aria-label="내 이름" autocomplete="nickname">
-      <button class="btn small" type="submit" style="width:auto;padding:0 20px" ${S.busy ? 'disabled' : ''}>저장</button>
+      <button class="btn small nick-save" type="submit" ${S.busy ? 'disabled' : ''}>저장</button>
     </form>
     <p class="sub" style="margin:0 6px">${help}</p>`;
 }
@@ -585,9 +586,15 @@ const actions = {
   month: (el) => changeMonth(Number(el.dataset.d)),
   role: async (el) => {
     const role = el.dataset.r;
-    const { error } = await sb.from('mg_profiles').update({ role }).eq('id', S.user.id);
+    const nickname = (document.getElementById('role-nick')?.value || '').trim().slice(0, 12);
+    if (!nickname) {
+      document.getElementById('role-nick')?.focus();
+      return toast('내 이름을 먼저 써 주세요');
+    }
+    const { error } = await sb.from('mg_profiles').update({ role, nickname }).eq('id', S.user.id);
     if (error) return toast('저장하지 못했어요');
     S.profile.role = role;
+    S.profile.nickname = nickname;
     await reload();
     go(role === 'owner' ? 'home' : 'partner');
   },
