@@ -19,6 +19,7 @@ const S = {
   month: null,     // 캘린더에 보이는 달 { y, m }
   rec: null,       // 기록하기 화면 상태
   edit: null,      // 기록 고치기 화면 상태
+  slide: null,     // 달 넘김 움직임 방향
   invite: null,    // 만든 초대 코드
   pushOn: false,
   busy: false,
@@ -98,7 +99,7 @@ function calendar(mo, { marks, pick = null, selected = null, range = null }) {
     if (wd === 0) cc += ' sun';
     let dc = 'd';
     if (selected === k) dc += ' s';
-    else if (k === t) dc += ' t';
+    else if (k === t) dc += ' today';
     const label = `${L.fmt(k)}${mk ? ` · ${names[mk.kind]}` : ''}${k === t ? ' · 오늘' : ''}`;
     const inner = `<span class="${dc}">${n}</span>`;
     cells += pick
@@ -113,7 +114,7 @@ function calendar(mo, { marks, pick = null, selected = null, range = null }) {
         <button class="nav" data-act="month" data-d="1" aria-label="다음 달">${I.right}</button>
       </div>
       <div class="wk"><span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span></div>
-      <div class="grid">${cells}</div>
+      <div class="grid${S.slide ? ` slide-${S.slide}` : ''}">${cells}</div>
     </div>`;
 }
 
@@ -548,17 +549,21 @@ async function saveStart(date, notify) {
   }
 }
 
+// ---------- 달 넘기기 (화살표 · 좌우로 밀기) ----------
+function changeMonth(d) {
+  if (S.view === 'record') S.rec.month = shiftMonth(S.rec.month, d);
+  else if (S.view === 'home' && S.edit) S.edit.month = shiftMonth(S.edit.month, d);
+  else S.month = shiftMonth(S.month, d);
+  S.slide = d > 0 ? 'next' : 'prev';
+  render();
+  S.slide = null;
+}
+
 // ---------- 동작 ----------
 const actions = {
   'auth-mode': (el) => { S.authMode = el.dataset.m; render(); },
   go: async (el) => { go(el.dataset.v); },
-  month: (el) => {
-    const d = Number(el.dataset.d);
-    if (S.view === 'record') S.rec.month = shiftMonth(S.rec.month, d);
-    else if (S.view === 'home') S.edit.month = shiftMonth(S.edit.month, d);
-    else S.month = shiftMonth(S.month, d);
-    render();
-  },
+  month: (el) => changeMonth(Number(el.dataset.d)),
   role: async (el) => {
     const role = el.dataset.r;
     const { error } = await sb.from('mg_profiles').update({ role }).eq('id', S.user.id);
@@ -709,6 +714,23 @@ $app.addEventListener('click', (e) => {
   if (el.dataset.act === 'notify') return; // 체크박스는 change에서 처리
   actions[el.dataset.act]?.(el);
 });
+// 캘린더를 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 지난달
+let swipe = null;
+$app.addEventListener('touchstart', (e) => {
+  swipe = e.target.closest('.cal') && e.touches.length === 1
+    ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+    : null;
+}, { passive: true });
+$app.addEventListener('touchend', (e) => {
+  if (!swipe) return;
+  const dx = e.changedTouches[0].clientX - swipe.x;
+  const dy = e.changedTouches[0].clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+  e.preventDefault(); // 미는 동안 날짜가 눌리지 않게
+  changeMonth(dx < 0 ? 1 : -1);
+}, { passive: false });
+
 $app.addEventListener('change', (e) => {
   const el = e.target.closest('[data-act="notify"]');
   if (el) actions.notify(el);

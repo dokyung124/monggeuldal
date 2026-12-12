@@ -101,8 +101,8 @@ button.c { cursor: pointer; }
 }
 .c.sun .d { color: var(--rose-ink); }
 .c.past .d { font-weight: 700; }
-.d.t { background: var(--lav); font-weight: 700; }
-.c.sun .d.t { color: var(--ink); }
+.d.today { background: var(--lav); font-weight: 700; flex: 0 0 auto; }
+.c.sun .d.today { color: var(--ink); }
 .d.s, .c.sun .d.s { background: var(--ink); color: #fff; font-weight: 700; }
 
 .legend { display: flex; gap: 16px; font-size: 14px; color: var(--muted); padding: 0 6px; }
@@ -234,3 +234,10 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .head-btns { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
 .icon-btn.flat { box-shadow: none; background: transparent; }
 .fab.plus { background: var(--pink-btn); color: var(--ink); box-shadow: 0 6px 16px rgba(255, 157, 181, .5); }
+
+/* 달 넘길 때 살짝 밀려 들어오는 움직임 */
+.cal { touch-action: pan-y; }
+.grid.slide-next { animation: slideNext .22s ease-out; }
+.grid.slide-prev { animation: slidePrev .22s ease-out; }
+@keyframes slideNext { from { transform: translateX(36px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slidePrev { from { transform: translateX(-36px); opacity: 0; } to { transform: none; opacity: 1; } }
