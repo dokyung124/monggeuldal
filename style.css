@@ -261,3 +261,8 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .nick-input { width: 100%; min-width: 0; min-height: 48px; border: 2px solid var(--line); border-radius: 16px; padding: 0 14px; font-size: 16px; outline: none; background: #fff; }
 .nick-save { width: 100%; padding: 0 8px; white-space: nowrap; }
 .nick-input:focus { border-color: var(--pink-btn); }
+
+/* 주기 그래프 범례 */
+.avg-key { flex-wrap: wrap; gap: 6px 16px; }
+.avg-key .key { display: inline-flex; align-items: center; gap: 6px; }
+.avg-key .key i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }

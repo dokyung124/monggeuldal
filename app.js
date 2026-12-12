@@ -338,37 +338,28 @@ function viewConnect() {
 }
 
 // ---------- 화면: 주기 그래프 ----------
+// 주기 막대그래프: 가장 긴 주기·가장 짧은 주기는 진하게, 나머지는 연하게
 function chartSVG(cycles, avg) {
-  const W = 318, x0 = 34, x1 = 310, yTop = 22, yBot = 136;
+  const W = 318, x0 = 8, x1 = 310, base = 146, top = 30;
   const lens = cycles.map((c) => c.len);
-  let lo = Math.min(...lens, Math.floor(avg)) - 2;
-  let hi = Math.max(...lens, Math.ceil(avg)) + 2;
-  if (hi - lo < 6) {
-    const mid = Math.round((hi + lo) / 2);
-    lo = mid - 3;
-    hi = mid + 3;
-  }
-  const y = (v) => yBot - ((v - lo) / (hi - lo)) * (yBot - yTop);
+  const maxV = Math.max(...lens, Math.ceil(avg));
+  const minL = Math.min(...lens), maxL = Math.max(...lens);
+  const y = (v) => base - (v / maxV) * (base - top);
   const n = cycles.length;
-  const x = (i) => (n > 1 ? x0 + 16 + (i * (x1 - x0 - 32)) / (n - 1) : (x0 + x1) / 2);
-  const ticks = [...new Set([Math.round(lo + (hi - lo) * 0.2), Math.round((lo + hi) / 2), Math.round(hi - (hi - lo) * 0.2)])];
-  let s = '';
-  for (const tk of ticks) {
-    s += `<line x1="${x0}" y1="${y(tk)}" x2="${x1}" y2="${y(tk)}" stroke="#F3E6EA" stroke-width="1"/>`;
-    s += `<text x="${x0 - 8}" y="${y(tk) + 4}" text-anchor="end" font-size="12" fill="#8A6170">${tk}</text>`;
-  }
-  s += `<line x1="${x0}" y1="${y(avg)}" x2="${x1}" y2="${y(avg)}" stroke="#8A6170" stroke-width="1.5" stroke-dasharray="4 4"/>`;
-  if (n > 1) s += `<polyline points="${cycles.map((c, i) => `${x(i)},${y(c.len)}`).join(' ')}" fill="none" stroke="#E46A8A" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
-  const maxI = lens.indexOf(Math.max(...lens));
+  const slot = (x1 - x0) / n;
+  const bw = Math.min(32, slot * 0.62);
+  let s = `<line x1="${x0}" y1="${base}" x2="${x1}" y2="${base}" stroke="#E9D9DE" stroke-width="1"/>`;
   cycles.forEach((c, i) => {
-    const last = i === n - 1;
-    s += `<circle cx="${x(i)}" cy="${y(c.len)}" r="${last ? 6 : 5}" fill="#E46A8A" stroke="#fff" stroke-width="2"><title>${L.fmt(c.start, false)} 시작 · ${c.len}일</title></circle>`;
-    if (i === maxI) s += `<text x="${x(i)}" y="${y(c.len) - 11}" text-anchor="middle" font-size="12" font-weight="700" fill="#4A2333">${c.len}일</text>`;
-    else if (last) s += `<text x="${x(i)}" y="${y(c.len) + 20}" text-anchor="middle" font-size="12" font-weight="700" fill="#4A2333">${c.len}일</text>`;
-    s += `<text x="${x(i)}" y="160" text-anchor="middle" font-size="12" fill="#8A6170">${L.fromKey(c.start).getUTCMonth() + 1}월</text>`;
+    const cx = x0 + slot * (i + 0.5);
+    const strong = minL !== maxL && (c.len === minL || c.len === maxL);
+    const fill = strong ? '#E46A8A' : '#F7C3D0';
+    // 위쪽 모서리만 살짝 둥글게, 바닥은 기준선에 붙여요
+    s += `<path d="M${cx - bw / 2},${base} V${y(c.len) + 4} q0,-4 4,-4 H${cx + bw / 2 - 4} q4,0 4,4 V${base} Z" fill="${fill}"><title>${L.fmt(c.start, false)} 시작 · ${c.len}일${c.len === maxL && strong ? ' (가장 긴 주기)' : c.len === minL && strong ? ' (가장 짧은 주기)' : ''}</title></path>`;
+    s += `<text x="${cx}" y="${y(c.len) - 7}" text-anchor="middle" font-size="12" font-weight="${strong ? 700 : 400}" fill="#4A2333">${c.len}일</text>`;
+    s += `<text x="${cx}" y="${base + 18}" text-anchor="middle" font-size="12" fill="#8A6170">${L.fromKey(c.start).getUTCMonth() + 1}월</text>`;
   });
-  const label = `최근 ${n}번의 주기 길이: ` + cycles.map((c) => `${L.fmt(c.start, false)} 시작 ${c.len}일`).join(', ') + `. 평균 ${avg.toFixed(1)}일.`;
-  return `<svg class="plot" viewBox="0 0 ${W} 168" role="img" aria-label="${esc(label)}" style="font-family:'Gowun Batang',serif">${s}</svg>`;
+  const label = `최근 ${n}번의 주기 길이: ` + cycles.map((c) => `${L.fmt(c.start, false)} 시작 ${c.len}일`).join(', ') + `. 평균 ${avg.toFixed(1)}일. 가장 긴 주기 ${maxL}일, 가장 짧은 주기 ${minL}일.`;
+  return `<svg class="plot" viewBox="0 0 ${W} 172" role="img" aria-label="${esc(label)}" style="font-family:'Gowun Batang',serif">${s}</svg>`;
 }
 function viewStats() {
   const st = L.computeStats(S.periods);
@@ -381,10 +372,10 @@ function viewStats() {
     const dur = L.diffDays(p.start_date, p.end_date) + 1;
     const ns = nextStartOf(p);
     const cyc = ns ? `${L.diffDays(p.start_date, ns)}일` : st.ongoing && p === st.last ? '진행 중' : '–';
-    return `<tr><th scope="row" style="text-align:left;font-weight:400">${L.fromKey(p.start_date).getUTCFullYear() !== new Date().getFullYear() ? L.fromKey(p.start_date).getUTCFullYear() + '년 ' : ''}${L.fmt(p.start_date, false)}</th><td class="r">${dur}일</td><td class="r"><b>${cyc}</b></td><td class="x"><button class="del" data-act="del" data-id="${p.id}" aria-label="${L.fmt(p.start_date, false)} 기록 지우기">×</button></td></tr>`;
+    return `<tr><th scope="row" style="text-align:left;font-weight:400">${L.fromKey(p.start_date).getUTCFullYear() !== new Date().getFullYear() ? L.fromKey(p.start_date).getUTCFullYear() + '년 ' : ''}${L.fmt(p.start_date, false)}</th><td class="r">${dur}일</td><td class="r"><b>${cyc}</b></td></tr>`;
   }).join('');
   const chart = st.recent.length
-    ? `${chartSVG(st.recent, st.avgCycle)}<div class="avg-key"><svg width="22" height="4" aria-hidden="true"><line x1="0" y1="2" x2="22" y2="2" stroke="#8A6170" stroke-width="1.5" stroke-dasharray="4 4"/></svg>평균 ${st.avgCycle.toFixed(1)}일</div>`
+    ? `${chartSVG(st.recent, st.avgCycle)}<div class="avg-key"><span class="key"><i style="background:#E46A8A"></i>가장 긴·짧은 주기</span><span class="key"><i style="background:#F7C3D0"></i>그 밖의 주기</span></div>`
     : `<div class="empty">${moon(56, { sleepy: true })}<br>그날을 두 번 이상 기록하면<br>주기 그래프가 그려져요</div>`;
   return `
     <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1>주기 그래프</h1></div>
@@ -399,7 +390,7 @@ function viewStats() {
       ${chart}
     </div>
     ${desc.length ? `<div class="row-card" style="padding:6px 16px"><table class="t">
-      <thead><tr><th scope="col" style="width:42%;text-align:left">시작일</th><th scope="col" class="r" style="width:22%">기간</th><th scope="col" class="r" style="width:24%">주기</th><th scope="col" style="width:12%"><span style="position:absolute;left:-9999px">지우기</span></th></tr></thead>
+      <thead><tr><th scope="col" style="width:46%;text-align:left">시작일</th><th scope="col" class="r" style="width:27%">기간</th><th scope="col" class="r" style="width:27%">주기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : ''}`;
 }
 
