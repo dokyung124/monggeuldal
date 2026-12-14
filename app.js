@@ -378,7 +378,7 @@ function viewStats() {
     ? `${chartSVG(st.recent, st.avgCycle)}<div class="avg-key"><span class="key"><i style="background:#E46A8A"></i>가장 긴·짧은 주기</span><span class="key"><i style="background:#F7C3D0"></i>그 밖의 주기</span></div>`
     : `<div class="empty">${moon(56, { sleepy: true })}<br>그날을 두 번 이상 기록하면<br>주기 그래프가 그려져요</div>`;
   return `
-    <div class="back-row"><button class="icon-btn" data-act="go" data-v="home" aria-label="뒤로">${I.left}</button><h1>주기 그래프</h1></div>
+    <div class="back-row"><button class="icon-btn" data-act="go" data-v="${S.profile?.role === 'partner' ? 'partner' : 'home'}" aria-label="뒤로">${I.left}</button><h1>주기 그래프</h1></div>
     <div class="tiles">
       <div class="tile on"><div>평균 주기</div><div>${st.recent.length ? st.cyc + '일' : '–'}</div></div>
       <div class="tile"><div>평균 기간</div><div>${st.last ? st.dur + '일' : '–'}</div></div>
@@ -422,7 +422,10 @@ function viewPartner() {
   return `
     <div class="top">
       <div class="brand">${moon(40)}<h1 class="status">${statusText(st)}</h1></div>
-      <span class="chip" style="display:flex;align-items:center;gap:6px;background:#fff;color:#6E4B58;min-height:32px;padding:0 12px;border-radius:16px;flex-shrink:0">${I.eye}보기 전용</span>
+      <div class="head-btns">
+        <span class="chip" style="display:flex;align-items:center;gap:6px;background:#fff;color:#6E4B58;min-height:32px;padding:0 12px;border-radius:16px;flex-shrink:0">${I.eye}보기 전용</span>
+        <button class="icon-btn flat" data-act="go" data-v="stats" aria-label="주기 그래프">${I.chart}</button>
+      </div>
     </div>
     ${calendar(S.month, { marks })}
     <p class="foot">${esc(S.ownerName || '짝꿍')}님의 캘린더 · 기록은 짝꿍만 할 수 있어요</p>
