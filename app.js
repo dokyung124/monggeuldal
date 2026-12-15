@@ -354,11 +354,11 @@ function chartSVG(cycles, avg) {
     const strong = minL !== maxL && (c.len === minL || c.len === maxL);
     const fill = strong ? '#E46A8A' : '#F7C3D0';
     // 위쪽 모서리만 살짝 둥글게, 바닥은 기준선에 붙여요
-    s += `<path d="M${cx - bw / 2},${base} V${y(c.len) + 4} q0,-4 4,-4 H${cx + bw / 2 - 4} q4,0 4,4 V${base} Z" fill="${fill}"><title>${L.fmt(c.start, false)} 시작 · ${c.len}일${c.len === maxL && strong ? ' (가장 긴 주기)' : c.len === minL && strong ? ' (가장 짧은 주기)' : ''}</title></path>`;
+    s += `<path d="M${cx - bw / 2},${base} V${y(c.len) + 4} q0,-4 4,-4 H${cx + bw / 2 - 4} q4,0 4,4 V${base} Z" fill="${fill}"><title>${L.fmtFull(c.start)} 시작 · ${c.len}일${c.len === maxL && strong ? ' (가장 긴 주기)' : c.len === minL && strong ? ' (가장 짧은 주기)' : ''}</title></path>`;
     s += `<text x="${cx}" y="${y(c.len) - 7}" text-anchor="middle" font-size="12" font-weight="${strong ? 700 : 400}" fill="#4A2333">${c.len}일</text>`;
     s += `<text x="${cx}" y="${base + 18}" text-anchor="middle" font-size="12" fill="#8A6170">${L.fromKey(c.start).getUTCMonth() + 1}월</text>`;
   });
-  const label = `최근 ${n}번의 주기 길이: ` + cycles.map((c) => `${L.fmt(c.start, false)} 시작 ${c.len}일`).join(', ') + `. 평균 ${avg.toFixed(1)}일. 가장 긴 주기 ${maxL}일, 가장 짧은 주기 ${minL}일.`;
+  const label = `최근 ${n}번의 주기 길이: ` + cycles.map((c) => `${L.fmtFull(c.start)} 시작 ${c.len}일`).join(', ') + `. 평균 ${avg.toFixed(1)}일. 가장 긴 주기 ${maxL}일, 가장 짧은 주기 ${minL}일.`;
   return `<svg class="plot" viewBox="0 0 ${W} 172" role="img" aria-label="${esc(label)}" style="font-family:'Gowun Batang',serif">${s}</svg>`;
 }
 function viewStats() {
@@ -372,7 +372,7 @@ function viewStats() {
     const dur = L.diffDays(p.start_date, p.end_date) + 1;
     const ns = nextStartOf(p);
     const cyc = ns ? `${L.diffDays(p.start_date, ns)}일` : st.ongoing && p === st.last ? '진행 중' : '–';
-    return `<tr><th scope="row" style="text-align:left;font-weight:400">${L.fromKey(p.start_date).getUTCFullYear() !== new Date().getFullYear() ? L.fromKey(p.start_date).getUTCFullYear() + '년 ' : ''}${L.fmt(p.start_date, false)}</th><td class="r">${dur}일</td><td class="r"><b>${cyc}</b></td></tr>`;
+    return `<tr><th scope="row" style="text-align:left;font-weight:400">${L.fmtFull(p.start_date)}</th><td class="r">${dur}일</td><td class="r"><b>${cyc}</b></td></tr>`;
   }).join('');
   const chart = st.recent.length
     ? `${chartSVG(st.recent, st.avgCycle)}<div class="avg-key"><span class="key"><i style="background:#E46A8A"></i>가장 긴·짧은 주기</span><span class="key"><i style="background:#F7C3D0"></i>그 밖의 주기</span></div>`
@@ -390,7 +390,7 @@ function viewStats() {
       ${chart}
     </div>
     ${desc.length ? `<div class="row-card" style="padding:6px 16px"><table class="t">
-      <thead><tr><th scope="col" style="width:46%;text-align:left">시작일</th><th scope="col" class="r" style="width:27%">기간</th><th scope="col" class="r" style="width:27%">주기</th></tr></thead>
+      <thead><tr><th scope="col" style="width:56%;text-align:left">시작일</th><th scope="col" class="r" style="width:22%">기간</th><th scope="col" class="r" style="width:22%">주기</th></tr></thead>
       <tbody>${rows}</tbody></table></div>` : ''}`;
 }
 

@@ -145,3 +145,10 @@ export function planEnd(periods, end) {
 export function prettyCode(c) {
   return c && c.length === 6 ? `${c.slice(0, 3)}-${c.slice(3)}` : c || '';
 }
+
+// 그래프 요약 화면용: 2026년 12월 01일
+export function fmtFull(k) {
+  const d = fromKey(k);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}년 ${p(d.getUTCMonth() + 1)}월 ${p(d.getUTCDate())}일`;
+}
