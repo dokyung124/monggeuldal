@@ -89,9 +89,7 @@ button.c { cursor: pointer; }
 .c.bar.r::before { right: 2px; }
 .c.past::before { background: #F48FAA; }                 /* 지나간 그날: 진하게 */
 .c.soon::before { background: #FFD6E0; }                 /* 예상 끝나는 날까지: 흐리게 */
-.c.pred::before { background: #FFF6F8; border-top: 2px dotted #F28BA5; border-bottom: 2px dotted #F28BA5; }
-.c.pred.l::before { border-left: 2px dotted #F28BA5; }
-.c.pred.r::before { border-right: 2px dotted #F28BA5; }
+.c.pred::before { background: #FFD6E0; }                 /* 다음 예상: 점선 없이 연한 막대 */
 
 /* 숫자: 오늘·고른 날은 숫자에만 동그라미 */
 .d {
