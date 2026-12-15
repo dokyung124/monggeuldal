@@ -1,6 +1,6 @@
 // 몽글달 계산 로직 (날짜·주기·예정일) — 화면 코드와 분리된 순수 함수들
 
-export const END_OFFSET = 5; // 끝나는 날 = 시작일 포함 6일째
+export const END_OFFSET = 6; // 끝나는 날 = 시작일 포함 7일째
 export const WD = ['일', '월', '화', '수', '목', '금', '토'];
 const DAY = 86400000;
 
